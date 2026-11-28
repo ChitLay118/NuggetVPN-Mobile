@@ -107,7 +107,7 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testReleaseUnitTest
 
-      - name: Build signed Release APK
+      - name: Build signed Release APKs (v8a, v7a, Universal)
         run: ./gradlew assembleRelease
 
       - name: Build signed Release AAB
@@ -129,10 +129,16 @@ jobs:
 
           cd release_assets
           sha256sum * > SHA256SUMS.txt
-          APK_NAME=$(ls *.apk | head -n 1)
-          APK_SHA=$(sha256sum "$APK_NAME" | awk '{print $1}')
-          echo "APK_NAME=$APK_NAME" >> $GITHUB_OUTPUT
-          echo "APK_SHA=$APK_SHA" >> $GITHUB_OUTPUT
+
+          echo "FILES_LIST<<EOF" >> $GITHUB_OUTPUT
+          for f in *.apk *.aab; do
+            if [ -f "$f" ]; then
+              SIZE=$(du -h "$f" | cut -f1)
+              HASH=$(sha256sum "$f" | awk '{print $1}')
+              echo "- **\`$f\`** ($SIZE) — \`$HASH\`" >> $GITHUB_OUTPUT
+            fi
+          done
+          echo "EOF" >> $GITHUB_OUTPUT
 
       - name: Upload Release Artifacts
         uses: actions/upload-artifact@v4
@@ -148,10 +154,10 @@ jobs:
           body: |
             ### 🚀 NOVANEX VPN ${{ steps.sha.outputs.TAG }}
 
-            **APK File:** `${{ steps.sha.outputs.APK_NAME }}`  
-            **SHA-256:** `${{ steps.sha.outputs.APK_SHA }}`
+            **Release Files & SHA-256 Checksums:**
+            ${{ steps.sha.outputs.FILES_LIST }}
 
-            *(See `SHA256SUMS.txt` in assets for all file checksums)*
+            *(See `SHA256SUMS.txt` in assets for verification)*
           draft: false
           prerelease: false
           files: |
