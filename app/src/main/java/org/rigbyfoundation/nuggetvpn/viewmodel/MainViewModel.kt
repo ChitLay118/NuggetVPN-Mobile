@@ -142,7 +142,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         sources
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private var lastStartupCheckMs: Long = 0L
+
     init {
+        lastStartupCheckMs = System.currentTimeMillis()
         viewModelScope.launch {
             checkAppConfig()
         }
@@ -150,12 +153,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             loadProfiles()
             loadSettings()
-            if (_profiles.value.isEmpty()) {
-                syncFreeMultiProtocolServers(silent = true)
-            } else {
-                autoRefreshSubscriptionsIfDue()
-            }
-            fetchOnlineServers(silent = true)
+            checkAllServersInBackground()
+            autoRefreshSubscriptionsIfDue()
         }
 
         // Collect VPN logs
@@ -332,6 +331,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!silent) {
                     _toastMessage.emit("Sync failed: $msg")
                 }
+            }
+        }
+    }
+
+    fun checkRemoteStartupConfigAndServers(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastStartupCheckMs < 10_000L) return
+        lastStartupCheckMs = now
+
+        viewModelScope.launch {
+            checkAppConfig()
+        }
+        viewModelScope.launch {
+            checkAllServersInBackground()
+        }
+    }
+
+    private suspend fun checkAllServersInBackground() {
+        NetworkClient.fetchFreeServers(NetworkClient.ALL_SERVERS_URL).onSuccess { rawContent ->
+            val groups = OnlineServerParser.parse(rawContent)
+            _onlineServerGroups.value = groups
+            _onlineServersError.value = null
+
+            val domain = "Free Servers"
+            val newProfiles = ProxyParser.parseSubscription(rawContent, domain)
+            if (newProfiles.isNotEmpty()) {
+                val allExisting = profileRepo.loadProfiles()
+                val existingFree = allExisting.filter { it.sourceDomain == domain }
+                val existingKeys = existingFree.map { it.configLink.trim() }
+                val newKeys = newProfiles.map { it.configLink.trim() }
+
+                if (existingKeys != newKeys) {
+                    val prevSelectedId = _selectedProfileId.value
+                    val prevSelectedKey = allExisting.find { it.id == prevSelectedId }?.configLink?.trim()
+
+                    val updatedList = allExisting.filter { it.sourceDomain != domain }.toMutableList()
+                    updatedList.addAll(newProfiles)
+                    profileRepo.saveProfiles(updatedList)
+                    loadProfiles()
+
+                    if (prevSelectedKey != null) {
+                        val matched = newProfiles.find { it.configLink.trim() == prevSelectedKey }
+                        if (matched != null) {
+                            _selectedProfileId.value = matched.id
+                        }
+                    } else if (_selectedProfileId.value.isEmpty()) {
+                        _selectedProfileId.value = newProfiles.first().id
+                    }
+                }
+
+                val updatedTimestamps = _settings.value.subscriptionLastUpdated.toMutableMap()
+                updatedTimestamps[domain] = System.currentTimeMillis()
+                updateSettings(_settings.value.copy(subscriptionLastUpdated = updatedTimestamps))
             }
         }
     }

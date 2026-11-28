@@ -50,6 +50,19 @@ class MainActivity : ComponentActivity() {
             val vm: MainViewModel = viewModel()
             val theme by vm.themeFlow.collectAsStateWithLifecycle(initialValue = "system")
 
+            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                        vm.checkRemoteStartupConfigAndServers()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
             val darkTheme = when (theme) {
                 "dark" -> true
                 "light" -> false

@@ -135,6 +135,7 @@ object NetworkClient {
                 val request = Request.Builder()
                     .url(url)
                     .header("User-Agent", "NOVANEX-VPN/1.0")
+                    .header("Cache-Control", "no-cache")
                     .get()
                     .build()
                 val response = client.newCall(request).execute()
