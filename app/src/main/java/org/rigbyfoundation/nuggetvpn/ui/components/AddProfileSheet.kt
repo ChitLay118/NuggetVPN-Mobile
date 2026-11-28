@@ -3,6 +3,8 @@ package org.rigbyfoundation.nuggetvpn.ui.components
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,7 +19,8 @@ fun AddProfileSheet(
     isOpen: Boolean,
     onDismiss: () -> Unit,
     onAddProfile: (name: String, link: String) -> Unit,
-    onImportSubscription: (url: String) -> Unit
+    onImportSubscription: (url: String) -> Unit,
+    onOpenOnlineServers: () -> Unit = {}
 ) {
     var link by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
@@ -44,10 +47,30 @@ fun AddProfileSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
         ) {
-            Text(
-                text = "Add Profile / Subscription",
-                style = MaterialTheme.typography.headlineMedium
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Add Profile",
+                    style = MaterialTheme.typography.headlineMedium
+                )
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenOnlineServers()
+                    }
+                ) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Default.Public,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Free Servers")
+                }
+            }
 
             Spacer(modifier = Modifier.height(20.dp))
 

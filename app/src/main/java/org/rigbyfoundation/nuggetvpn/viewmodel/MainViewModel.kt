@@ -11,6 +11,7 @@ import org.rigbyfoundation.nuggetvpn.data.models.*
 import org.rigbyfoundation.nuggetvpn.data.network.NetworkClient
 import org.rigbyfoundation.nuggetvpn.data.repository.ProfileRepository
 import org.rigbyfoundation.nuggetvpn.data.repository.SettingsRepository
+import org.rigbyfoundation.nuggetvpn.util.OnlineServerParser
 import org.rigbyfoundation.nuggetvpn.util.PingManager
 import org.rigbyfoundation.nuggetvpn.util.ProxyParser
 import org.rigbyfoundation.nuggetvpn.vpn.ConfigBuilder
@@ -79,6 +80,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _showAddSheet = MutableStateFlow(false)
     val showAddSheet: StateFlow<Boolean> = _showAddSheet.asStateFlow()
 
+    // Online Free Servers
+    private val _onlineServerGroups = MutableStateFlow<List<CountryServerGroup>>(emptyList())
+    val onlineServerGroups: StateFlow<List<CountryServerGroup>> = _onlineServerGroups.asStateFlow()
+
+    private val _isLoadingOnlineServers = MutableStateFlow(false)
+    val isLoadingOnlineServers: StateFlow<Boolean> = _isLoadingOnlineServers.asStateFlow()
+
+    private val _onlineServersError = MutableStateFlow<String?>(null)
+    val onlineServersError: StateFlow<String?> = _onlineServersError.asStateFlow()
+
+    private val _showOnlineServersSheet = MutableStateFlow(false)
+    val showOnlineServersSheet: StateFlow<Boolean> = _showOnlineServersSheet.asStateFlow()
+
+    private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 5)
+    val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
+
     // Active tab
     private val _activeTab = MutableStateFlow("connection")
     val activeTab: StateFlow<String> = _activeTab.asStateFlow()
@@ -119,6 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             loadProfiles()
             loadSettings()
+            fetchOnlineServers(silent = true)
         }
 
         // Collect VPN logs
@@ -162,6 +180,94 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setActiveTab(tab: String) { _activeTab.value = tab }
     fun setShowAddSheet(show: Boolean) { _showAddSheet.value = show }
+    fun setShowOnlineServersSheet(show: Boolean) {
+        _showOnlineServersSheet.value = show
+        if (show && _onlineServerGroups.value.isEmpty() && !_isLoadingOnlineServers.value) {
+            fetchOnlineServers(silent = false)
+        }
+    }
+
+    fun fetchOnlineServers(silent: Boolean = false) {
+        viewModelScope.launch {
+            _isLoadingOnlineServers.value = true
+            _onlineServersError.value = null
+            if (!silent) addLog("Fetching online free servers...")
+
+            val result = NetworkClient.fetchFreeServers()
+            result.onSuccess { rawContent ->
+                val groups = OnlineServerParser.parse(rawContent)
+                _onlineServerGroups.value = groups
+                _isLoadingOnlineServers.value = false
+                val total = groups.sumOf { it.servers.size }
+                addLog("Loaded $total free servers across ${groups.size} countries.")
+                if (!silent) {
+                    _toastMessage.emit("Loaded $total free servers")
+                }
+            }.onFailure { err ->
+                _isLoadingOnlineServers.value = false
+                val msg = err.message ?: "Failed to fetch online servers"
+                _onlineServersError.value = msg
+                addLog("Failed to fetch free servers: $msg")
+                if (!silent) {
+                    _toastMessage.emit("Failed to load online servers: $msg")
+                }
+            }
+        }
+    }
+
+    fun connectWithOnlineServer(server: OnlineServer) {
+        viewModelScope.launch {
+            try {
+                // Find existing profile with this exact key or create a new one
+                val existing = _profiles.value.find { it.configLink.trim() == server.key.trim() }
+                val profile = if (existing != null) {
+                    existing
+                } else {
+                    val parsed = ProxyParser.parseProfileFromLink(
+                        link = server.key.trim(),
+                        name = server.name,
+                        sourceDomain = "Online Servers"
+                    ) ?: throw Exception("Failed to parse server key")
+                    profileRepo.addProfile(parsed)
+                    loadProfiles()
+                    parsed
+                }
+
+                _selectedProfileId.value = profile.id
+                _selectedProxyMode.value = "manual"
+                _selectedConfigDomain.value = "all"
+                addLog("Selected online server: ${profile.name}")
+                _toastMessage.emit("Connecting to ${profile.name}...")
+
+                // If currently connected or connecting, stop before reconnecting
+                val context = getApplication<Application>()
+                if (vpnState.value == VpnState.CONNECTED || vpnState.value == VpnState.CONNECTING) {
+                    NuggetVpnService.stop(context)
+                    delay(300)
+                }
+
+                val config = ConfigBuilder.buildConfig(
+                    profile = profile,
+                    settings = _settings.value,
+                    allProfiles = _profiles.value
+                )
+
+                addLog("Starting VPN with profile '${profile.name}'...")
+                val prepareIntent = NuggetVpnService.prepare(context)
+                if (prepareIntent != null) {
+                    _error.value = "VPN_PERMISSION_NEEDED"
+                    return@launch
+                }
+
+                NuggetVpnService.start(context, config)
+            } catch (e: Exception) {
+                _error.value = e.message
+                _toastMessage.emit("Connection error: ${e.message}")
+                addLog("Failed to connect online server: ${e.message}")
+            }
+        }
+    }
+
     fun setLogLimit(limit: Int) { _logLimit.value = limit }
     fun clearError() { _error.value = null }
 

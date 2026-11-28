@@ -92,16 +92,35 @@ object NetworkClient {
         }
     }
 
+    const val FREE_SERVERS_URL = "https://raw.githubusercontent.com/ChitLay118/NOVANEX-VPN-SERVER/refs/heads/main/ss_only.txt"
+
     suspend fun importSubscription(url: String): Result<String> {
-        return runCatching {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", "NuggetVPN/1.0")
-                .get()
-                .build()
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) throw Exception("Import failed: ${response.code}")
-            response.body?.string() ?: throw Exception("Empty response")
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "NOVANEX-VPN/1.0")
+                    .get()
+                    .build()
+                val response = client.newCall(request).execute()
+                if (!response.isSuccessful) throw Exception("Import failed: ${response.code}")
+                response.body?.string() ?: throw Exception("Empty response")
+            }
+        }
+    }
+
+    suspend fun fetchFreeServers(url: String = FREE_SERVERS_URL): Result<String> {
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "NOVANEX-VPN/1.0")
+                    .get()
+                    .build()
+                val response = client.newCall(request).execute()
+                if (!response.isSuccessful) throw Exception("Server returned HTTP ${response.code}")
+                response.body?.string() ?: throw Exception("Empty response from server")
+            }
         }
     }
 

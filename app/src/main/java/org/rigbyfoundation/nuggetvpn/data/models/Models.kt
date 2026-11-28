@@ -87,3 +87,17 @@ enum class VpnState {
     CONNECTED,
     DISCONNECTING
 }
+
+@Serializable
+data class OnlineServer(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val country: String,
+    val name: String,
+    val key: String
+)
+
+@Serializable
+data class CountryServerGroup(
+    val country: String,
+    val servers: List<OnlineServer>
+)

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,10 +15,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rigbyfoundation.nuggetvpn.data.models.VpnState
 import org.rigbyfoundation.nuggetvpn.ui.components.AddProfileSheet
+import org.rigbyfoundation.nuggetvpn.ui.components.OnlineServersSheet
 import org.rigbyfoundation.nuggetvpn.ui.components.TopBar
 import org.rigbyfoundation.nuggetvpn.ui.navigation.Screen
 import org.rigbyfoundation.nuggetvpn.ui.screens.*
@@ -109,8 +112,20 @@ private fun MainContent(
     val logs by vm.logs.collectAsStateWithLifecycle()
     val logLimit by vm.logLimit.collectAsStateWithLifecycle()
     val showAddSheet by vm.showAddSheet.collectAsStateWithLifecycle()
+    val showOnlineServersSheet by vm.showOnlineServersSheet.collectAsStateWithLifecycle()
+    val onlineServerGroups by vm.onlineServerGroups.collectAsStateWithLifecycle()
+    val isLoadingOnlineServers by vm.isLoadingOnlineServers.collectAsStateWithLifecycle()
+    val onlineServersError by vm.onlineServersError.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val theme by vm.themeFlow.collectAsStateWithLifecycle(initialValue = "system")
+    val context = LocalContext.current
+
+    // Collect Toast messages
+    LaunchedEffect(Unit) {
+        vm.toastMessage.collect { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // Handle VPN permission error
     LaunchedEffect(error) {
@@ -135,7 +150,8 @@ private fun MainContent(
                 selectedDomain = selectedDomain,
                 isConnected = vpnState == VpnState.CONNECTED,
                 onSourceSelect = { vm.selectSource(it) },
-                onAddClick = { vm.setShowAddSheet(true) }
+                onAddClick = { vm.setShowAddSheet(true) },
+                onOnlineServersClick = { vm.setShowOnlineServersSheet(true) }
             )
         },
         bottomBar = {
@@ -169,7 +185,8 @@ private fun MainContent(
                         downloadSpeed = trafficStats.downloadSpeed,
                         ipInfo = ipInfo,
                         isCheckingIp = isCheckingIp,
-                        onCheckIp = { vm.checkIp() }
+                        onCheckIp = { vm.checkIp() },
+                        onOpenOnlineServers = { vm.setShowOnlineServersSheet(true) }
                     )
                     "configuration" -> ConfigurationScreen(
                         sources = sources,
@@ -212,7 +229,24 @@ private fun MainContent(
             isOpen = showAddSheet,
             onDismiss = { vm.setShowAddSheet(false) },
             onAddProfile = { name, link -> vm.addProfile(name, link) },
-            onImportSubscription = { url -> vm.importSubscription(url) }
+            onImportSubscription = { url -> vm.importSubscription(url) },
+            onOpenOnlineServers = { vm.setShowOnlineServersSheet(true) }
+        )
+
+        // Free Online Servers bottom sheet
+        val selectedProfile = profiles.find { it.id == selectedProfileId }
+        OnlineServersSheet(
+            isOpen = showOnlineServersSheet,
+            onDismiss = { vm.setShowOnlineServersSheet(false) },
+            serverGroups = onlineServerGroups,
+            isLoading = isLoadingOnlineServers,
+            errorMessage = onlineServersError,
+            selectedServerKey = selectedProfile?.configLink,
+            isVpnConnected = vpnState == VpnState.CONNECTED,
+            onRefresh = { vm.fetchOnlineServers(silent = false) },
+            onSelectServer = { server ->
+                vm.connectWithOnlineServer(server)
+            }
         )
     }
 }
