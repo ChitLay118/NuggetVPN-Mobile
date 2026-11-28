@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      version_tag:
+        description: 'Release Version Tag (ဥပမာ - v1.0.0)'
+        required: true
+        default: 'v1.0.0'
 
 jobs:
   release:
@@ -108,24 +113,48 @@ jobs:
       - name: Build signed Release AAB
         run: ./gradlew bundleRelease
 
+      - name: Generate SHA-256 Checksums
+        id: sha
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.version_tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "TAG=$TAG" >> $GITHUB_OUTPUT
+
+          mkdir -p release_assets
+          cp app/build/outputs/apk/release/*.apk release_assets/ 2>/dev/null || true
+          cp app/build/outputs/bundle/release/*.aab release_assets/ 2>/dev/null || true
+
+          cd release_assets
+          sha256sum * > SHA256SUMS.txt
+          APK_NAME=$(ls *.apk | head -n 1)
+          APK_SHA=$(sha256sum "$APK_NAME" | awk '{print $1}')
+          echo "APK_NAME=$APK_NAME" >> $GITHUB_OUTPUT
+          echo "APK_SHA=$APK_SHA" >> $GITHUB_OUTPUT
+
       - name: Upload Release Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: novanex-vpn-release
-          path: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/*.aab
+          path: release_assets/*
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: 'NOVANEX VPN ${{ github.ref_name }}'
-          body: 'See the assets to download this version and install.'
-          draft: true
+          tag_name: ${{ steps.sha.outputs.TAG }}
+          name: 'NOVANEX VPN ${{ steps.sha.outputs.TAG }}'
+          body: |
+            ### 🚀 NOVANEX VPN ${{ steps.sha.outputs.TAG }}
+
+            **APK File:** `${{ steps.sha.outputs.APK_NAME }}`  
+            **SHA-256:** `${{ steps.sha.outputs.APK_SHA }}`
+
+            *(See `SHA256SUMS.txt` in assets for all file checksums)*
+          draft: false
           prerelease: false
           files: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/*.aab
+            release_assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
