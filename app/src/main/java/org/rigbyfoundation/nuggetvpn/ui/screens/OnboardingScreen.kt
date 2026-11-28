@@ -62,7 +62,7 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Welcome to NuggetVPN",
+                text = "Welcome to NOVANEX VPN",
                 style = MaterialTheme.typography.headlineLarge,
                 textAlign = TextAlign.Center
             )

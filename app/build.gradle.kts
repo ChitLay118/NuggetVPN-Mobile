@@ -19,11 +19,19 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "org.rigbyfoundation.nuggetvpn"
+        applicationId = "com.novanex.vpn"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0-beta.2"
+    }
+
+    sourceSets {
+        getByName("main") {
+            if (fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))).files.isEmpty()) {
+                java.srcDir("src/stub/java")
+            }
+        }
     }
 
     signingConfigs {
@@ -32,6 +40,12 @@ android {
             storePassword = keystoreProperties.getProperty("storePassword", "")
             keyAlias = keystoreProperties.getProperty("keyAlias", "")
             keyPassword = keystoreProperties.getProperty("keyPassword", "")
+        }
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
@@ -46,7 +60,7 @@ android {
             )
         }
         debug {
-            signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
 

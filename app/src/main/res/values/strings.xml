@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">NuggetVPN</string>
+    <string name="app_name">NOVANEX VPN</string>
     <string name="vpn_notification_channel">VPN Status</string>
     <string name="vpn_connected">VPN Connected</string>
     <string name="vpn_disconnected">VPN Disconnected</string>
