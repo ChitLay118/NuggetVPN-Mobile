@@ -28,7 +28,7 @@ data class AppSettings(
     @SerialName("sni_spoof_value") val sniSpoofValue: String = "",
     @SerialName("auth_server") val authServer: String? = null,
     @SerialName("auth_token") val authToken: String? = null,
-    @SerialName("skip_auth") val skipAuth: Boolean = false,
+    @SerialName("skip_auth") val skipAuth: Boolean = true,
     @SerialName("pending_sync_upload") val pendingSyncUpload: Boolean = false,
     @SerialName("routing_mode") val routingMode: String = "all",
     @SerialName("routing_apps") val routingApps: List<String> = emptyList(),
@@ -93,7 +93,10 @@ data class OnlineServer(
     val id: String = java.util.UUID.randomUUID().toString(),
     val country: String,
     val name: String,
-    val key: String
+    val key: String,
+    val protocol: String = "Shadowsocks",
+    val protocolLabel: String = "SHADOWSOCKS",
+    val host: String = ""
 )
 
 @Serializable

@@ -115,6 +115,7 @@ private fun MainContent(
     val showOnlineServersSheet by vm.showOnlineServersSheet.collectAsStateWithLifecycle()
     val onlineServerGroups by vm.onlineServerGroups.collectAsStateWithLifecycle()
     val isLoadingOnlineServers by vm.isLoadingOnlineServers.collectAsStateWithLifecycle()
+    val isSyncingFreeServers by vm.isSyncingFreeServers.collectAsStateWithLifecycle()
     val onlineServersError by vm.onlineServersError.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val theme by vm.themeFlow.collectAsStateWithLifecycle(initialValue = "system")
@@ -202,7 +203,9 @@ private fun MainContent(
                         selectedProxyMode = selectedProxyMode,
                         selectedProfileId = selectedProfileId,
                         onSelectProxy = { vm.selectProxy(it) },
-                        onSelectAuto = { vm.selectAutoProxy() }
+                        onSelectAuto = { vm.selectAutoProxy() },
+                        isSyncing = isSyncingFreeServers,
+                        onSyncFreeList = { vm.syncFreeMultiProtocolServers(silent = false) }
                     )
                     "logs" -> LogsScreen(
                         logs = logs,

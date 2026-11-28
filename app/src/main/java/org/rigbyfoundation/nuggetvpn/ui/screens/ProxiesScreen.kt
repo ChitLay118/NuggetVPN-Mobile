@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -27,6 +28,8 @@ fun ProxiesScreen(
     selectedProfileId: String,
     onSelectProxy: (String) -> Unit,
     onSelectAuto: () -> Unit,
+    isSyncing: Boolean = false,
+    onSyncFreeList: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val filteredProfiles = if (selectedSourceDomain == "all") profiles
@@ -41,18 +44,52 @@ fun ProxiesScreen(
             .padding(horizontal = 16.dp)
     ) {
         // Header
-        Text(
-            text = "Proxies",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
-        )
-        Text(
-            text = if (selectedSourceDomain == "all") "Showing all proxies"
-            else "Showing proxies from $selectedSourceDomain",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Proxies",
+                    style = MaterialTheme.typography.headlineMedium
+                )
+                Text(
+                    text = if (selectedSourceDomain == "all") "Showing all proxies"
+                    else "Showing proxies from $selectedSourceDomain",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            FilledTonalButton(
+                onClick = onSyncFreeList,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.height(36.dp),
+                enabled = !isSyncing
+            ) {
+                if (isSyncing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.CloudDownload,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isSyncing) "Syncing..." else "Sync Free",
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
 
         // Auto selection card (for subscriptions)
         if (isSubscription || filteredProfiles.size > 1) {
@@ -118,12 +155,23 @@ fun ProxiesScreen(
                     .padding(32.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "No proxies available.\nAdd a profile or subscription first.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "No proxies available.\nAdd a profile or load free servers.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = onSyncFreeList,
+                        enabled = !isSyncing
+                    ) {
+                        Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (isSyncing) "Loading..." else "Load Free Servers")
+                    }
+                }
             }
         } else {
             LazyVerticalGrid(

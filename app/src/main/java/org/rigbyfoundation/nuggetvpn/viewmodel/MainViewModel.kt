@@ -96,6 +96,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 5)
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
 
+    private val _isSyncingFreeServers = MutableStateFlow(false)
+    val isSyncingFreeServers: StateFlow<Boolean> = _isSyncingFreeServers.asStateFlow()
+
     // Active tab
     private val _activeTab = MutableStateFlow("connection")
     val activeTab: StateFlow<String> = _activeTab.asStateFlow()
@@ -136,6 +139,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             loadProfiles()
             loadSettings()
+            if (_profiles.value.isEmpty()) {
+                syncFreeMultiProtocolServers(silent = true)
+            }
             fetchOnlineServers(silent = true)
         }
 
@@ -193,7 +199,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _onlineServersError.value = null
             if (!silent) addLog("Fetching online free servers...")
 
-            val result = NetworkClient.fetchFreeServers()
+            val result = NetworkClient.fetchFreeServers(NetworkClient.ALL_SERVERS_URL)
             result.onSuccess { rawContent ->
                 val groups = OnlineServerParser.parse(rawContent)
                 _onlineServerGroups.value = groups
@@ -264,6 +270,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _error.value = e.message
                 _toastMessage.emit("Connection error: ${e.message}")
                 addLog("Failed to connect online server: ${e.message}")
+            }
+        }
+    }
+
+    fun syncFreeMultiProtocolServers(silent: Boolean = false) {
+        viewModelScope.launch {
+            _isSyncingFreeServers.value = true
+            try {
+                if (!silent) addLog("Syncing free servers from all_servers.txt...")
+                val content = NetworkClient.importSubscription(NetworkClient.ALL_SERVERS_URL).getOrThrow()
+                val domain = "Free Servers"
+
+                // Delete old profiles from this free source
+                profileRepo.deleteProfilesBySource(domain)
+
+                val newProfiles = ProxyParser.parseSubscription(content, domain)
+                if (newProfiles.isEmpty()) {
+                    _isSyncingFreeServers.value = false
+                    if (!silent) {
+                        _toastMessage.emit("No valid profiles found in subscription")
+                    }
+                    return@launch
+                }
+
+                val current = profileRepo.loadProfiles().toMutableList()
+                current.addAll(newProfiles)
+                profileRepo.saveProfiles(current)
+                loadProfiles()
+
+                if (_selectedProfileId.value.isEmpty() && newProfiles.isNotEmpty()) {
+                    _selectedProfileId.value = newProfiles.first().id
+                }
+
+                _isSyncingFreeServers.value = false
+                addLog("Synced ${newProfiles.size} free multi-protocol servers.")
+                if (!silent) {
+                    _toastMessage.emit("Synced ${newProfiles.size} free servers!")
+                }
+            } catch (e: Exception) {
+                _isSyncingFreeServers.value = false
+                val msg = e.message ?: "Failed to sync free servers"
+                addLog("Sync failed: $msg")
+                if (!silent) {
+                    _toastMessage.emit("Sync failed: $msg")
+                }
             }
         }
     }

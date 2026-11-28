@@ -93,6 +93,7 @@ object NetworkClient {
     }
 
     const val FREE_SERVERS_URL = "https://raw.githubusercontent.com/ChitLay118/NOVANEX-VPN-SERVER/refs/heads/main/ss_only.txt"
+    const val ALL_SERVERS_URL = "https://raw.githubusercontent.com/ChitLay118/NOVANEX-VPN-SERVER/refs/heads/main/all_servers.txt"
 
     suspend fun importSubscription(url: String): Result<String> {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -109,7 +110,7 @@ object NetworkClient {
         }
     }
 
-    suspend fun fetchFreeServers(url: String = FREE_SERVERS_URL): Result<String> {
+    suspend fun fetchFreeServers(url: String = ALL_SERVERS_URL): Result<String> {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 val request = Request.Builder()

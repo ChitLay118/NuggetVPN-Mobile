@@ -6,7 +6,6 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -56,18 +54,32 @@ fun OnlineServersSheet(
     if (!isOpen) return
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedCountryFilter by remember { mutableStateOf("All") }
+    var selectedProtocolFilter by remember { mutableStateOf("All") }
     val context = LocalContext.current
 
-    val totalServers = remember(serverGroups) {
-        serverGroups.sumOf { it.servers.size }
+    val allServers = remember(serverGroups) {
+        serverGroups.flatMap { it.servers }
+    }
+    val totalServers = allServers.size
+
+    val protocolCategories = remember(allServers) {
+        val counts = allServers.groupingBy { it.protocol }.eachCount()
+        val base = listOf("All", "Shadowsocks", "VLESS", "VMess", "Trojan")
+        val withOther = if ((counts["Other"] ?: 0) > 0) base + "Other" else base
+        withOther.map { category ->
+            val count = if (category == "All") totalServers else (counts[category] ?: 0)
+            category to count
+        }
     }
 
-    val filteredServers = remember(serverGroups, selectedCountryFilter) {
-        if (selectedCountryFilter == "All") {
-            serverGroups.flatMap { it.servers }
+    val filteredGroups = remember(serverGroups, selectedProtocolFilter) {
+        if (selectedProtocolFilter == "All") {
+            serverGroups
         } else {
-            serverGroups.find { it.country == selectedCountryFilter }?.servers ?: emptyList()
+            serverGroups.mapNotNull { group ->
+                val matching = group.servers.filter { it.protocol == selectedProtocolFilter }
+                if (matching.isEmpty()) null else group.copy(servers = matching)
+            }
         }
     }
 
@@ -139,7 +151,7 @@ fun OnlineServersSheet(
                             }
                         }
                         Text(
-                            text = "Auto-updated Shadowsocks / Outline list",
+                            text = "VLESS • Shadowsocks • VMess • Trojan",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -163,7 +175,7 @@ fun OnlineServersSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Country Filter Chips
+            // Protocol Category Filter Chips
             if (serverGroups.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -171,17 +183,11 @@ fun OnlineServersSheet(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
-                        selected = selectedCountryFilter == "All",
-                        onClick = { selectedCountryFilter = "All" },
-                        label = { Text("All ($totalServers)") }
-                    )
-                    serverGroups.forEach { group ->
-                        val flag = OnlineServerParser.getCountryFlag(group.country)
+                    protocolCategories.forEach { (category, count) ->
                         FilterChip(
-                            selected = selectedCountryFilter == group.country,
-                            onClick = { selectedCountryFilter = group.country },
-                            label = { Text("$flag ${group.country} (${group.servers.size})") }
+                            selected = selectedProtocolFilter == category,
+                            onClick = { selectedProtocolFilter = category },
+                            label = { Text("$category ($count)") }
                         )
                     }
                 }
@@ -272,8 +278,30 @@ fun OnlineServersSheet(
                         }
                     }
                 }
+            } else if (filteredGroups.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.Public,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "No $selectedProtocolFilter servers available",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             } else {
-                // Server list
+                // Country-grouped server list
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -281,25 +309,55 @@ fun OnlineServersSheet(
                         .heightIn(max = 440.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filteredServers, key = { it.id }) { server ->
-                        val isCurrentSelected = server.key.trim() == selectedServerKey?.trim()
-                        val flag = OnlineServerParser.getCountryFlag(server.country)
-
-                        OnlineServerCard(
-                            server = server,
-                            flag = flag,
-                            isSelected = isCurrentSelected,
-                            isVpnConnected = isVpnConnected && isCurrentSelected,
-                            onConnect = {
-                                onSelectServer(server)
-                                onDismiss()
-                            },
-                            onCopyKey = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("Server Key", server.key))
-                                Toast.makeText(context, "Copied ${server.name} key", Toast.LENGTH_SHORT).show()
+                    filteredGroups.forEach { group ->
+                        val flag = OnlineServerParser.getCountryFlag(group.country)
+                        item(key = "header_${selectedProtocolFilter}_${group.country}") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = flag,
+                                        fontSize = 16.sp
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = group.country,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Text(
+                                    text = "${group.servers.size} ${if (group.servers.size == 1) "server" else "servers"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                        )
+                        }
+
+                        items(group.servers, key = { it.id }) { server ->
+                            val isCurrentSelected = server.key.trim() == selectedServerKey?.trim()
+
+                            OnlineServerCard(
+                                server = server,
+                                flag = flag,
+                                isSelected = isCurrentSelected,
+                                isVpnConnected = isVpnConnected && isCurrentSelected,
+                                onConnect = {
+                                    onSelectServer(server)
+                                    onDismiss()
+                                },
+                                onCopyKey = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Server Key", server.key))
+                                    Toast.makeText(context, "Copied ${server.name} key", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -349,7 +407,7 @@ private fun OnlineServerCard(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Flag box
+                // Flag
                 Text(
                     text = flag,
                     fontSize = 24.sp,
@@ -393,14 +451,36 @@ private fun OnlineServerCard(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
 
-                    Text(
-                        text = "SHADOWSOCKS • Outline",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Monospace
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                text = server.protocolLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                        if (server.host.isNotEmpty()) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = server.host,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 

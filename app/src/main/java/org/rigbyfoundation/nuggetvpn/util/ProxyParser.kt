@@ -150,8 +150,9 @@ object ProxyParser {
     }
 
     private fun parseVless(link: String, tag: String, settings: org.rigbyfoundation.nuggetvpn.data.models.AppSettings?): JsonObject {
-        val uri = URI(link.replace("vless://", "https://"))
-        val uuid = link.removePrefix("vless://").substringBefore("@")
+        val cleanLink = link.substringBefore("#")
+        val uri = URI(cleanLink.replace("vless://", "https://"))
+        val uuid = cleanLink.removePrefix("vless://").substringBefore("@")
         val host = uri.host
         val port = if (uri.port > 0) uri.port else 443
         val params = parseQueryParams(uri.rawQuery ?: "")
@@ -251,8 +252,9 @@ object ProxyParser {
     }
 
     private fun parseTrojan(link: String, tag: String, settings: org.rigbyfoundation.nuggetvpn.data.models.AppSettings?): JsonObject {
-        val uri = URI(link.replace("trojan://", "https://"))
-        val password = link.removePrefix("trojan://").substringBefore("@")
+        val cleanLink = link.substringBefore("#")
+        val uri = URI(cleanLink.replace("trojan://", "https://"))
+        val password = cleanLink.removePrefix("trojan://").substringBefore("@")
         val host = uri.host
         val port = if (uri.port > 0) uri.port else 443
         val params = parseQueryParams(uri.rawQuery ?: "")
@@ -312,7 +314,8 @@ object ProxyParser {
     }
 
     private fun parseHysteria(link: String, tag: String): JsonObject {
-        val uri = URI(link.replace("hysteria://", "https://"))
+        val cleanLink = link.substringBefore("#")
+        val uri = URI(cleanLink.replace("hysteria://", "https://"))
         val host = uri.host
         val port = if (uri.port > 0) uri.port else 443
         val params = parseQueryParams(uri.rawQuery ?: "")
@@ -335,7 +338,8 @@ object ProxyParser {
     }
 
     private fun parseHysteria2(link: String, tag: String, settings: org.rigbyfoundation.nuggetvpn.data.models.AppSettings?): JsonObject {
-        val normalized = link.replace("hysteria2://", "https://").replace("hy2://", "https://")
+        val cleanLink = link.substringBefore("#")
+        val normalized = cleanLink.replace("hysteria2://", "https://").replace("hy2://", "https://")
         val uri = URI(normalized)
         val password = normalized.removePrefix("https://").substringBefore("@")
         val host = uri.host
@@ -359,8 +363,9 @@ object ProxyParser {
     }
 
     private fun parseTuic(link: String, tag: String): JsonObject {
-        val uri = URI(link.replace("tuic://", "https://"))
-        val userInfo = link.removePrefix("tuic://").substringBefore("@")
+        val cleanLink = link.substringBefore("#")
+        val uri = URI(cleanLink.replace("tuic://", "https://"))
+        val userInfo = cleanLink.removePrefix("tuic://").substringBefore("@")
         val parts = userInfo.split(":", limit = 2)
         val host = uri.host
         val port = if (uri.port > 0) uri.port else 443
@@ -504,17 +509,22 @@ object ProxyParser {
     }
 
     fun parseSubscription(content: String, sourceDomain: String): List<Profile> {
-        val decoded = try {
-            val cleaned = content.trim()
-            val base64 = cleaned.replace("-", "+").replace("_", "/")
-            val padded = when (base64.length % 4) {
-                2 -> "$base64=="
-                3 -> "$base64="
-                else -> base64
+        val trimmed = content.trim()
+        val decoded = if (trimmed.contains("://")) {
+            trimmed
+        } else {
+            try {
+                val cleaned = trimmed.replace("-", "+").replace("_", "/")
+                val padded = when (cleaned.length % 4) {
+                    2 -> "$cleaned=="
+                    3 -> "$cleaned="
+                    else -> cleaned
+                }
+                val dec = String(Base64.decode(padded, Base64.DEFAULT or Base64.NO_WRAP))
+                if (dec.contains("://")) dec else trimmed
+            } catch (e: Exception) {
+                trimmed
             }
-            String(Base64.decode(padded, Base64.DEFAULT or Base64.NO_WRAP))
-        } catch (e: Exception) {
-            content
         }
 
         return decoded.lines()
