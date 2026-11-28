@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.rigbyfoundation.nuggetvpn.data.models.AppControlConfig
 import org.rigbyfoundation.nuggetvpn.data.models.AppSettings
 import org.rigbyfoundation.nuggetvpn.data.models.IpInfo
 import org.rigbyfoundation.nuggetvpn.data.models.Profile
@@ -94,6 +95,24 @@ object NetworkClient {
 
     const val FREE_SERVERS_URL = "https://raw.githubusercontent.com/ChitLay118/NOVANEX-VPN-SERVER/refs/heads/main/ss_only.txt"
     const val ALL_SERVERS_URL = "https://raw.githubusercontent.com/ChitLay118/NOVANEX-VPN-SERVER/refs/heads/main/all_servers.txt"
+    const val APP_CONFIG_URL = "https://raw.githubusercontent.com/ChitLay118/NOVANEX-VPN-SERVER/refs/heads/main/app_config.json"
+
+    suspend fun fetchAppConfig(url: String = APP_CONFIG_URL): Result<AppControlConfig> {
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "NOVANEX-VPN/1.0")
+                    .header("Cache-Control", "no-cache")
+                    .get()
+                    .build()
+                val response = client.newCall(request).execute()
+                if (!response.isSuccessful) throw Exception("App config HTTP ${response.code}")
+                val respBody = response.body?.string() ?: throw Exception("Empty app config")
+                json.decodeFromString<AppControlConfig>(respBody)
+            }
+        }
+    }
 
     suspend fun importSubscription(url: String): Result<String> {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

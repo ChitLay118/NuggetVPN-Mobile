@@ -2,6 +2,7 @@ package org.rigbyfoundation.nuggetvpn
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
 import android.os.Bundle
 import android.widget.Toast
@@ -16,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rigbyfoundation.nuggetvpn.data.models.VpnState
@@ -57,26 +59,89 @@ class MainActivity : ComponentActivity() {
             NuggetVPNTheme(darkTheme = darkTheme) {
                 val showOnboarding by vm.showOnboarding.collectAsStateWithLifecycle()
                 val error by vm.error.collectAsStateWithLifecycle()
+                val appControlConfig by vm.appControlConfig.collectAsStateWithLifecycle()
+                val updateDialogDismissed by vm.updateDialogDismissed.collectAsStateWithLifecycle()
 
-                if (showOnboarding) {
-                    val settings by vm.settings.collectAsStateWithLifecycle()
-                    OnboardingScreen(
-                        settings = settings,
-                        onLogin = { server, user, pass -> vm.login(server, user, pass) },
-                        onRegister = { server, user, pass -> vm.register(server, user, pass) },
-                        onSkip = { vm.skipOnboarding() },
-                        error = error
-                    )
-                } else {
-                    MainContent(
-                        vm = vm,
-                        onVpnPermissionNeeded = {
-                            val intent = VpnService.prepare(this)
-                            if (intent != null) {
-                                vpnPermissionLauncher.launch(intent)
+                val control = appControlConfig
+                if (control != null && !control.appEnabled) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        AlertDialog(
+                            onDismissRequest = {},
+                            properties = DialogProperties(
+                                dismissOnBackPress = false,
+                                dismissOnClickOutside = false
+                            ),
+                            title = { Text(control.maintenanceTitle) },
+                            text = { Text(control.maintenanceMessage) },
+                            confirmButton = {
+                                Button(onClick = { finishAffinity() }) {
+                                    Text("Exit App")
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
+                } else {
+                    if (showOnboarding) {
+                        val settings by vm.settings.collectAsStateWithLifecycle()
+                        OnboardingScreen(
+                            settings = settings,
+                            onLogin = { server, user, pass -> vm.login(server, user, pass) },
+                            onRegister = { server, user, pass -> vm.register(server, user, pass) },
+                            onSkip = { vm.skipOnboarding() },
+                            error = error
+                        )
+                    } else {
+                        MainContent(
+                            vm = vm,
+                            onVpnPermissionNeeded = {
+                                val intent = VpnService.prepare(this)
+                                if (intent != null) {
+                                    vpnPermissionLauncher.launch(intent)
+                                }
+                            }
+                        )
+                    }
+
+                    if (control != null &&
+                        control.appEnabled &&
+                        control.latestVersionCode > BuildConfig.VERSION_CODE &&
+                        !updateDialogDismissed
+                    ) {
+                        AlertDialog(
+                            onDismissRequest = {
+                                if (!control.forceUpdate) {
+                                    vm.dismissUpdateDialog()
+                                }
+                            },
+                            properties = DialogProperties(
+                                dismissOnBackPress = !control.forceUpdate,
+                                dismissOnClickOutside = !control.forceUpdate
+                            ),
+                            title = { Text(control.updateTitle) },
+                            text = { Text(control.updateMessage) },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(control.telegramUrl)).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            startActivity(intent)
+                                        }
+                                    }
+                                ) {
+                                    Text("Download on Telegram")
+                                }
+                            },
+                            dismissButton = if (!control.forceUpdate) {
+                                {
+                                    TextButton(onClick = { vm.dismissUpdateDialog() }) {
+                                        Text("Later")
+                                    }
+                                }
+                            } else null
+                        )
+                    }
                 }
             }
 

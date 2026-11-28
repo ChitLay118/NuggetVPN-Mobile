@@ -107,6 +107,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    // Remote App Control (Kill switch & In-App Update)
+    private val _appControlConfig = MutableStateFlow<AppControlConfig?>(null)
+    val appControlConfig: StateFlow<AppControlConfig?> = _appControlConfig.asStateFlow()
+
+    private val _updateDialogDismissed = MutableStateFlow(false)
+    val updateDialogDismissed: StateFlow<Boolean> = _updateDialogDismissed.asStateFlow()
+
     // Config sources (computed)
     val sources: StateFlow<List<ConfigSource>> = _profiles.map { profiles ->
         val sources = mutableListOf<ConfigSource>()
@@ -137,10 +144,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            checkAppConfig()
+        }
+
+        viewModelScope.launch {
             loadProfiles()
             loadSettings()
             if (_profiles.value.isEmpty()) {
                 syncFreeMultiProtocolServers(silent = true)
+            } else {
+                autoRefreshSubscriptionsIfDue()
             }
             fetchOnlineServers(silent = true)
         }
@@ -303,6 +316,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _selectedProfileId.value = newProfiles.first().id
                 }
 
+                val updatedTimestamps = _settings.value.subscriptionLastUpdated.toMutableMap()
+                updatedTimestamps[domain] = System.currentTimeMillis()
+                updateSettings(_settings.value.copy(subscriptionLastUpdated = updatedTimestamps))
+
                 _isSyncingFreeServers.value = false
                 addLog("Synced ${newProfiles.size} free multi-protocol servers.")
                 if (!silent) {
@@ -315,6 +332,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!silent) {
                     _toastMessage.emit("Sync failed: $msg")
                 }
+            }
+        }
+    }
+
+    private suspend fun checkAppConfig() {
+        NetworkClient.fetchAppConfig().onSuccess { config ->
+            _appControlConfig.value = config
+        }
+        // Fail silently if offline so users can continue using local profiles
+    }
+
+    fun dismissUpdateDialog() {
+        _updateDialogDismissed.value = true
+    }
+
+    private fun autoRefreshSubscriptionsIfDue() {
+        val currentSettings = _settings.value
+        val intervalHours = currentSettings.autoUpdateIntervalHours
+        if (intervalHours <= 0) return
+
+        val intervalMs = intervalHours * 3600_000L
+        val now = System.currentTimeMillis()
+
+        // Refresh Free Servers if due and previously synced or present
+        val hasFreeServers = _profiles.value.any { it.sourceDomain == "Free Servers" }
+        val lastFreeSync = currentSettings.subscriptionLastUpdated["Free Servers"] ?: 0L
+        if (hasFreeServers && now - lastFreeSync >= intervalMs) {
+            syncFreeMultiProtocolServers(silent = true)
+        }
+
+        // Refresh saved custom subscriptions if due
+        currentSettings.subscriptionUrls.forEach { (domain, url) ->
+            val lastUpdated = currentSettings.subscriptionLastUpdated[domain] ?: 0L
+            if (now - lastUpdated >= intervalMs) {
+                importSubscription(url, silent = true)
             }
         }
     }
@@ -359,10 +411,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun importSubscription(url: String) {
+    fun importSubscription(url: String, silent: Boolean = false) {
         viewModelScope.launch {
             try {
-                addLog("Importing subscription from $url...")
+                if (!silent) addLog("Importing subscription from $url...")
                 val content = NetworkClient.importSubscription(url).getOrThrow()
                 val domain = try {
                     java.net.URI(url).host ?: url
@@ -378,9 +430,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 current.addAll(profiles)
                 profileRepo.saveProfiles(current)
                 loadProfiles()
+
+                val updatedUrls = _settings.value.subscriptionUrls.toMutableMap()
+                updatedUrls[domain] = url
+                val updatedTimestamps = _settings.value.subscriptionLastUpdated.toMutableMap()
+                updatedTimestamps[domain] = System.currentTimeMillis()
+                updateSettings(
+                    _settings.value.copy(
+                        subscriptionUrls = updatedUrls,
+                        subscriptionLastUpdated = updatedTimestamps
+                    )
+                )
+
                 addLog("Imported ${profiles.size} profiles from $domain")
+                if (!silent) {
+                    _toastMessage.emit("Imported ${profiles.size} profiles from $domain")
+                }
             } catch (e: Exception) {
-                _error.value = e.message
+                if (!silent) {
+                    _error.value = e.message
+                    _toastMessage.emit("Import failed: ${e.message}")
+                }
                 addLog("Import failed: ${e.message}")
             }
         }

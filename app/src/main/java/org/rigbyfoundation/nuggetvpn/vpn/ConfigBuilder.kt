@@ -48,6 +48,22 @@ object ConfigBuilder {
             put("outbound", "dns-out")
         })
 
+        // Block Ads & Malware rule (sing-box v1.12.22 action: reject)
+        if (settings.blockAds) {
+            routeRules.add(buildJsonObject {
+                putJsonArray("rule_set") { add("geosite-category-ads-all") }
+                put("action", "reject")
+            })
+        }
+
+        // Bypass LAN (Private IPs direct)
+        if (settings.bypassLan) {
+            routeRules.add(buildJsonObject {
+                put("ip_is_private", true)
+                put("outbound", "direct")
+            })
+        }
+
         // Split tunneling rules
         buildSplitTunnelingRules(settings, routeRules)
 
@@ -92,6 +108,15 @@ object ConfigBuilder {
                     put("sniff", true)
                     put("sniff_override_destination", true)
                 })
+                if (settings.enableLanSharing) {
+                    add(buildJsonObject {
+                        put("type", "mixed")
+                        put("tag", "mixed-in")
+                        put("listen", "0.0.0.0")
+                        put("listen_port", settings.lanSharingPort)
+                        put("sniff", true)
+                    })
+                }
             }
 
             putJsonArray("outbounds") {
@@ -101,6 +126,17 @@ object ConfigBuilder {
             putJsonObject("route") {
                 putJsonArray("rules") {
                     routeRules.forEach { add(it) }
+                }
+                if (settings.blockAds) {
+                    putJsonArray("rule_set") {
+                        add(buildJsonObject {
+                            put("tag", "geosite-category-ads-all")
+                            put("type", "remote")
+                            put("format", "binary")
+                            put("url", "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs")
+                            put("download_detour", "proxy")
+                        })
+                    }
                 }
                 put("final", "proxy")
             }

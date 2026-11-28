@@ -491,11 +491,15 @@ object ProxyParser {
             builder.putJsonObject("tls_fragment") {
                 put("enabled", true)
                 val sizes = settings.tlsFragmentSize.split("-")
-                put("size_min", sizes.getOrNull(0)?.toIntOrNull() ?: 100)
-                put("size_max", sizes.getOrNull(1)?.toIntOrNull() ?: 200)
+                val sizeMin = sizes.getOrNull(0)?.trim()?.toIntOrNull() ?: 10
+                val sizeMax = sizes.getOrNull(1)?.trim()?.toIntOrNull() ?: maxOf(sizeMin, 30)
+                put("size_min", sizeMin)
+                put("size_max", sizeMax)
                 val sleeps = settings.tlsFragmentSleep.split("-")
-                put("sleep_min", sleeps.getOrNull(0)?.toIntOrNull() ?: 10)
-                put("sleep_max", sleeps.getOrNull(1)?.toIntOrNull() ?: 20)
+                val sleepMin = sleeps.getOrNull(0)?.trim()?.toIntOrNull() ?: 2
+                val sleepMax = sleeps.getOrNull(1)?.trim()?.toIntOrNull() ?: maxOf(sleepMin, 8)
+                put("sleep_min", sleepMin)
+                put("sleep_max", sleepMax)
             }
         }
         if (settings.tlsPadding) {
